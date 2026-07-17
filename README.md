@@ -220,10 +220,121 @@ everos server start
 ```
 
 Resolution priority is: `--root` > `EVEROS_ROOT` > default `~/.everos`.
-Markdown files in the root are the source of truth; `.system.db` and
-`.index/lancedb/` hold local indexes and runtime state. See
+Persistent storage tuning lives in `<root>/everos.toml` under `[memory]`,
+`[sqlite]`, and `[lancedb]`; the same values can be overridden with
+environment variables such as `EVEROS_SQLITE__BUSY_TIMEOUT_MS`.
+Markdown files in the root are the source of truth; `.index/sqlite/system.db`
+and `.index/lancedb/` hold local indexes and runtime state. See
 [docs/storage_layout.md](docs/storage_layout.md) for the full layout and
 [docs/configuration.md](docs/configuration.md) for configuration rules.
+
+### 4.2 Single-Server Setup With vLLM And Qwen
+
+This example keeps all EverOS data under `/data/everos`, serves local Qwen
+models with vLLM, then points EverOS at those OpenAI-compatible endpoints.
+Adjust model sizes and `--tensor-parallel-size` to match the GPU memory on
+your server.
+
+Prepare Python environments:
+
+```bash
+python3.12 -m venv /opt/everos-venv
+source /opt/everos-venv/bin/activate
+pip install -U pip
+pip install everos
+
+python3.12 -m venv /opt/vllm-venv
+source /opt/vllm-venv/bin/activate
+pip install -U pip
+pip install "vllm>=0.8.5" "huggingface_hub[cli]"
+```
+
+Download the Qwen models. You can skip this step and let `vllm serve` download
+from Hugging Face automatically, but pre-downloading makes deployment more
+predictable:
+
+```bash
+mkdir -p /data/models
+hf download Qwen/Qwen3-8B --local-dir /data/models/Qwen3-8B
+hf download Qwen/Qwen3-Embedding-4B --local-dir /data/models/Qwen3-Embedding-4B
+hf download Qwen/Qwen3-Reranker-4B --local-dir /data/models/Qwen3-Reranker-4B
+```
+
+Start three vLLM endpoints in three terminal sessions, or convert these
+commands into systemd services:
+
+```bash
+source /opt/vllm-venv/bin/activate
+vllm serve /data/models/Qwen3-8B \
+  --host 127.0.0.1 \
+  --port 8001 \
+  --api-key local-vllm
+```
+
+```bash
+source /opt/vllm-venv/bin/activate
+vllm serve /data/models/Qwen3-Embedding-4B \
+  --task embed \
+  --host 127.0.0.1 \
+  --port 8002 \
+  --api-key local-vllm
+```
+
+```bash
+source /opt/vllm-venv/bin/activate
+vllm serve /data/models/Qwen3-Reranker-4B \
+  --task score \
+  --host 127.0.0.1 \
+  --port 8003 \
+  --api-key local-vllm
+```
+
+Create the EverOS root and config:
+
+```bash
+export EVEROS_ROOT=/data/everos
+source /opt/everos-venv/bin/activate
+everos init --root "$EVEROS_ROOT"
+```
+
+Edit `/data/everos/everos.toml`:
+
+```toml
+[memory]
+root = "/data/everos"
+timezone = "Asia/Shanghai"
+
+[api]
+host = "127.0.0.1"
+port = 8000
+
+[llm]
+model = "/data/models/Qwen3-8B"
+api_key = "local-vllm"
+base_url = "http://127.0.0.1:8001/v1"
+
+[embedding]
+model = "/data/models/Qwen3-Embedding-4B"
+api_key = "local-vllm"
+base_url = "http://127.0.0.1:8002/v1"
+
+[rerank]
+provider = "vllm"
+model = "/data/models/Qwen3-Reranker-4B"
+api_key = "local-vllm"
+base_url = "http://127.0.0.1:8003/v1"
+```
+
+Check the effective config, start EverOS, then verify the health endpoint:
+
+```bash
+everos config show --root "$EVEROS_ROOT"
+everos server start --root "$EVEROS_ROOT"
+```
+
+```bash
+curl http://127.0.0.1:8000/health
+```
 
 ### 5. Try Your First Memory
 
