@@ -200,6 +200,31 @@ Live demo mode connects to the running server and performs the real
 `/api/v1/memory/search` flow before opening the same memory sphere UI. Use
 `--server-url <url>` if your server is not on `http://127.0.0.1:8000`.
 
+### 4.1 Change The Storage Location
+
+EverOS stores Markdown memory files, local SQLite state, and LanceDB indexes in
+`~/.everos` by default. To store memory somewhere else for a specific command,
+pass `--root`:
+
+```bash
+everos init --root /data/everos
+everos server start --root /data/everos
+```
+
+To make every command use the same storage directory, set `EVEROS_ROOT`:
+
+```bash
+export EVEROS_ROOT=/data/everos
+everos init
+everos server start
+```
+
+Resolution priority is: `--root` > `EVEROS_ROOT` > default `~/.everos`.
+Markdown files in the root are the source of truth; `.system.db` and
+`.index/lancedb/` hold local indexes and runtime state. See
+[docs/storage_layout.md](docs/storage_layout.md) for the full layout and
+[docs/configuration.md](docs/configuration.md) for configuration rules.
+
 ### 5. Try Your First Memory
 
 Add a tiny conversation:

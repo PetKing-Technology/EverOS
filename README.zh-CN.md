@@ -217,6 +217,30 @@ Live demo mode 会连接正在运行的 server，并在打开同一个 memory sp
 `/api/v1/memory/search`。如果 server 不在 `http://127.0.0.1:8000`，可以使用
 `--server-url <url>`。
 
+### 4.1 修改存储位置
+
+EverOS 默认把 Markdown 记忆文件、本地 SQLite 状态和 LanceDB 索引都存到
+`~/.everos`。如果你想把记忆保存到别的目录，最直接的方法是在命令里加
+`--root`：
+
+```bash
+everos init --root /data/everos
+everos server start --root /data/everos
+```
+
+如果希望所有命令都使用同一个存储目录，可以设置环境变量：
+
+```bash
+export EVEROS_ROOT=/data/everos
+everos init
+everos server start
+```
+
+优先级是：命令行 `--root` > `EVEROS_ROOT` > 默认 `~/.everos`。存储目录里的
+Markdown 文件是 source of truth；`.system.db` 和 `.index/lancedb/` 是本地索引
+与运行状态。完整目录结构见 [docs/storage_layout.md](docs/storage_layout.md)，
+配置规则见 [docs/configuration.md](docs/configuration.md)。
+
 ### 5. 试写第一条记忆
 
 添加一个很小的 conversation：
